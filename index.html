@@ -470,6 +470,9 @@ body.chat #v{flex:1;display:flex;min-width:0;height:100%}
 .rxp{display:flex;gap:2px;flex-wrap:wrap;margin-top:6px;padding:5px;border-radius:14px;background:rgba(10,12,35,.96);border:1px solid rgba(255,255,255,.14);width:fit-content}
 .rxe{font-size:21px;cursor:pointer;padding:2px 5px;border-radius:9px}.rxe:hover{background:rgba(255,255,255,.14)}
 #gsub.typing{color:#34d399;font-weight:600}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:middle;background:#ef4444;box-shadow:0 0 6px rgba(239,68,68,.7)}
+.dot.on{background:#22c55e;box-shadow:0 0 7px rgba(34,197,94,.85)}
+.msg .blue,.msg .tk.blue{color:#0a7a35;font-weight:800;background:rgba(255,255,255,.92);border-radius:6px;padding:0 5px;text-shadow:none}
 </style>
 </head>
 <body><div id="toasts"></div><main id="app">Loading…</main>
@@ -876,7 +879,7 @@ function msgHTML(id,m,mine,o={}){
  const im=m.img?.startsWith('data:image/jpeg;base64,')?`<img src="${esc(m.img)}"><br>`:'';
  const rc={};Object.values(m.rx||{}).forEach(e=>rc[e]=(rc[e]||0)+1);const my=m.rx?.[uid]||'';
  const chips=Object.keys(rc).length?`<div class=rxs>${Object.entries(rc).map(([e,n])=>`<span class="rxc ${e===my?'mine':''}" data-chip data-e="${esc(e)}">${esc(e)} ${n}</span>`).join('')}</div>`:'';
- return`<div class="msg ${mine?'me':''}" data-id="${esc(id)}" data-my="${esc(my)}">${o.name?`<b class=sn style="color:${hue(m.from)}">${esc(o.name)}</b><br>`:''}${rp}${im}${(o.fmt||esc)(m.text)} <span class=m>${new Date(m.at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})} ${o.tick||''}</span>${chips}<div class=act><a href=# data-rx>😊 React</a> <a href=# data-rp="${esc(id)}">↩ Reply</a> <a href=# data-dm="${esc(id)}">🗑 Delete for me</a>${o.info&&mine?` <a href=# data-info="${esc(id)}">ℹ️ Info</a>`:''}${mine?` <a href=# data-del="${esc(id)}">Delete for everyone</a>`:''}</div></div>`}
+ return`<div class="msg ${mine?'me':''}" data-id="${esc(id)}" data-my="${esc(my)}">${o.name?`<b class=sn style="color:${hue(m.from)}"><i class=dot data-u="${esc(m.from)}"></i>${esc(o.name)}</b><br>`:''}${rp}${im}${(o.fmt||esc)(m.text)} <span class=m>${new Date(m.at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})} ${o.tick||''}</span>${chips}<div class=act><a href=# data-rx>😊 React</a> <a href=# data-rp="${esc(id)}">↩ Reply</a> <a href=# data-dm="${esc(id)}">🗑 Delete for me</a>${o.info&&mine?` <a href=# data-info="${esc(id)}">ℹ️ Info</a>`:''}${mine?` <a href=# data-del="${esc(id)}">Delete for everyone</a>`:''}</div></div>`}
 const EMO=['👍','❤️','😂','😮','😢','🙏','🔥','👏'];
 const react=(col,id,my,e)=>updateDoc(doc(col,id),{['rx.'+uid]:my===e?deleteField():e}).catch(fail);
 function wire(col,reply){
@@ -997,8 +1000,8 @@ function groupChat(gid){
  const warn=()=>{if(!warned){warned=1;toast('Seen status needs the updated Firebase rules')}};
  const others=()=>G?G.members.filter(id=>id!==uid):[];
  const seenBy=at=>{const lf={};msgs.forEach(d=>{const m=d.data();lf[m.from]=Math.max(lf[m.from]||0,m.at||0)});return others().filter(id=>Math.max(rd[id]||0,lf[id]||0)>=at)};
- const nm=id=>`<div class=who><span class=av>${esc((mem[id]?.name||'?')[0].toUpperCase())}</span><span><b>${esc(mem[id]?.name)}</b> <span class=m>@${esc(mem[id]?.username)}</span></span></div>`;
- const fillInfo=()=>{if(!cur)return;if(!document.body.contains(cur.pp)){cur=null;return}const sn=seenBy(cur.at),ns=others().filter(id=>!sn.includes(id));$('#mi').innerHTML=`<div class=m style="margin-bottom:8px">${esc(cur.t)}</div><h3>Seen by (${sn.length})</h3>${sn.map(nm).join('')||'<p class=m>Nobody yet</p>'}<h3>Not seen yet (${ns.length})</h3>${ns.map(nm).join('')||'<p class=m>Everyone has seen it</p>'}`};
+ const nm=id=>`<div class=who><span class=av>${esc((mem[id]?.name||'?')[0].toUpperCase())}</span><span><i class=dot data-u="${id}"></i><b>${esc(mem[id]?.name)}</b> <span class=m>@${esc(mem[id]?.username)}</span></span></div>`;
+ const fillInfo=()=>{if(!cur)return;if(!document.body.contains(cur.pp)){cur=null;return}const sn=seenBy(cur.at),ns=others().filter(id=>!sn.includes(id));$('#mi').innerHTML=`<div class=m style="margin-bottom:8px">${esc(cur.t)}</div><h3>Seen by (${sn.length})</h3>${sn.map(nm).join('')||'<p class=m>Nobody yet</p>'}<h3>Not seen yet (${ns.length})</h3>${ns.map(nm).join('')||'<p class=m>Everyone has seen it</p>'}`;paintDots()};
  const openInfo=id=>{const x=msgs.find(d=>d.id===id);if(!x||!G)return;const m=x.data(),pp=popup('<h3>Message info</h3><div id=mi></div><button class=ghost id=pc>Close</button>');cur={at:m.at,t:snip(m),pp};$('#pc').onclick=()=>pp.remove();fillInfo()};
  const paintTicks=()=>{document.querySelectorAll('#log .tk').forEach(a=>{const o=others().length,k=seenBy(+a.dataset.at).length;a.textContent=k?'✓✓':'✓';a.classList.toggle('blue',o>0&&k===o)});fillInfo()};
  const markRead=force=>{if(!G||document.hidden||!msgs.length)return;const t=Date.now();clearTimeout(mt);if(!force&&t-lastMark<3000){mt=setTimeout(()=>markRead(true),3000-(t-lastMark));return}lastMark=t;const last=Math.max(...msgs.map(x=>x.data().at||0));gRead[gid]=Math.max(gRead[gid]||0,last);recountG(gid);setDoc(doc(db,'groups',gid,'reads',uid),{at:last,t}).catch(warn)};
@@ -1010,11 +1013,11 @@ function groupChat(gid){
  lg.onpointerdown=e=>{const m=e.target.closest('.msg.me');if(!m||e.target.closest('a'))return;clearTimeout(lp);lp=setTimeout(()=>openInfo(m.dataset.id),550)};
  ['pointerup','pointerleave','pointercancel'].forEach(ev=>lg.addEventListener(ev,()=>clearTimeout(lp)));
  lg.onscroll=()=>clearTimeout(lp);
- const renderLog=()=>{if(!$('#log'))return;const H=hid();$('#log').innerHTML=msgs.filter(x=>!H.has(x.id)).map(x=>{const m=x.data(),mine=m.from===uid;return msgHTML(x.id,m,mine,{name:mine?'':m.n,fmt,info:1,tick:mine?`<a href=# class=tk data-at="${m.at}"></a>`:''})}).join('');wire(col,reply);paintTicks();markRead()};
+ const renderLog=()=>{if(!$('#log'))return;const H=hid();$('#log').innerHTML=msgs.filter(x=>!H.has(x.id)).map(x=>{const m=x.data(),mine=m.from===uid;return msgHTML(x.id,m,mine,{name:mine?'':m.n,fmt,info:1,tick:mine?`<a href=# class=tk data-at="${m.at}"></a>`:''})}).join('');wire(col,reply);paintTicks();paintDots();markRead()};
  const info=()=>{
   const own=G.owner===uid,ip=$('#ip');ipSig=JSON.stringify([G.name,G.code,G.members]);ip.hidden=false;
-  ip.innerHTML=`<div class=iph><b>Group info</b><button class=ghost id=ix>✕</button></div>${own?`<label>Group name<input id=rn maxlength=40 value="${esc(G.name)}"></label><button id=rs>Rename</button>`:''}<h3>Invite link</h3><input id=lk readonly value="${esc(link())}"><button id=cp2>Copy</button> ${navigator.share?'<button id=sh class=ghost>Share</button>':''} ${own?'<button id=rl class=ghost>Reset link</button><div class=m>Resetting makes the old link stop working.</div>':'<div class=m>Only the creator can reset the link.</div>'}<h3>Members (${G.members.length})</h3>${G.members.map(id=>`<p>${esc(mem[id]?.name)} <span class=m>@${esc(mem[id]?.username)}${id===G.owner?' · creator':''}</span></p>`).join('')}${own?'<button id=dg class=ghost>Delete group</button>':'<button id=lg class=ghost>Leave group</button>'}`;
-  $('#ix').onclick=()=>ip.hidden=true;
+  ip.innerHTML=`<div class=iph><b>Group info</b><button class=ghost id=ix>✕</button></div>${own?`<label>Group name<input id=rn maxlength=40 value="${esc(G.name)}"></label><button id=rs>Rename</button>`:''}<h3>Invite link</h3><input id=lk readonly value="${esc(link())}"><button id=cp2>Copy</button> ${navigator.share?'<button id=sh class=ghost>Share</button>':''} ${own?'<button id=rl class=ghost>Reset link</button><div class=m>Resetting makes the old link stop working.</div>':'<div class=m>Only the creator can reset the link.</div>'}<h3>Members (${G.members.length})</h3>${G.members.map(id=>`<p><i class=dot data-u="${id}"></i>${esc(mem[id]?.name)} <span class=m>@${esc(mem[id]?.username)}${id===G.owner?' · creator':''}</span></p>`).join('')}${own?'<button id=dg class=ghost>Delete group</button>':'<button id=lg class=ghost>Leave group</button>'}`;
+  $('#ix').onclick=()=>ip.hidden=true;paintDots();
   if(own){
    $('#rs').onclick=()=>{const name=$('#rn').value.trim();name&&updateDoc(gref,{name}).catch(fail)};
    $('#rl').onclick=()=>{if(!confirm('Reset invite link? The old link will stop working.'))return;const c=newCode(),b=writeBatch(db);b.update(gref,{code:c});b.delete(doc(db,'invites',G.code));b.set(doc(db,'invites',c),{gid,owner:uid});b.commit().then(()=>toast('Invite link changed')).catch(fail)};
@@ -1024,6 +1027,9 @@ function groupChat(gid){
   if($('#sh'))$('#sh').onclick=()=>navigator.share({title:G.name,text:`Join my group "${G.name}" on Padhai with Lugai`,url:link()}).catch(()=>{});
  };
  $('#gi').onclick=()=>{if(!G)return;$('#ip').hidden?info():$('#ip').hidden=true};
+ const lis=new Set();
+ const paintDots=()=>document.querySelectorAll('#log .dot,#ip .dot,#mi .dot').forEach(d=>d.classList.toggle('on',online(mem[d.dataset.u]?.last)));
+ const di=setInterval(paintDots,15000);view.push(()=>clearInterval(di));
  const typ={};let tt2,tFirst=true,lt=0;
  const paintSub=()=>{const el=$('#gsub');if(!el||!G)return;const now=Date.now(),t=Object.keys(typ).filter(id=>typ[id]>now).map(id=>mem[id]?.name||'Someone');el.textContent=t.length?(t.length===1?`${t[0]} is typing…`:t.length===2?`${t[0]} and ${t[1]} are typing…`:`${t.length} people are typing…`):G.members.length+' members';el.classList.toggle('typing',!!t.length);clearTimeout(tt2);if(t.length)tt2=setTimeout(paintSub,1000)};
  const ping=()=>{if(!$('#m').value||Date.now()-lt<2500||!G)return;lt=Date.now();setDoc(doc(db,'groups',gid,'typing',uid),{at:lt,n:me.name}).catch(()=>{})};
@@ -1034,6 +1040,7 @@ function groupChat(gid){
   G=d.data();if(!$('#gname'))return;
   $('#gname').textContent=G.name;paintSub();
   await Promise.all(G.members.filter(id=>!mem[id]).map(async id=>{mem[id]=(await get('users',id))||{name:'Unknown',username:'unknown'}}));
+  G.members.forEach(id=>{if(lis.has(id))return;lis.add(id);view.push(onSnapshot(doc(db,'users',id),u=>{if(u.exists())mem[id]=u.data();paintDots()},()=>{}))});
   unm=new Map(G.members.map(id=>[mem[id].username,id]));
   if(!$('#ip').hidden&&JSON.stringify([G.name,G.code,G.members])!==ipSig)info();
   renderLog();
