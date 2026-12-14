@@ -966,12 +966,12 @@ function groupChat(gid){
  let rd={},lastMark=0,mt=0,warned=0,cur=null;
  const warn=()=>{if(!warned){warned=1;toast('Seen status needs the updated Firebase rules')}};
  const others=()=>G?G.members.filter(id=>id!==uid):[];
- const seenBy=at=>others().filter(id=>(rd[id]||0)>=at);
+ const seenBy=at=>{const lf={};msgs.forEach(d=>{const m=d.data();lf[m.from]=Math.max(lf[m.from]||0,m.at||0)});return others().filter(id=>Math.max(rd[id]||0,lf[id]||0)>=at)};
  const nm=id=>`<div class=who><span class=av>${esc((mem[id]?.name||'?')[0].toUpperCase())}</span><span><b>${esc(mem[id]?.name)}</b> <span class=m>@${esc(mem[id]?.username)}</span></span></div>`;
  const fillInfo=()=>{if(!cur)return;if(!document.body.contains(cur.pp)){cur=null;return}const sn=seenBy(cur.at),ns=others().filter(id=>!sn.includes(id));$('#mi').innerHTML=`<div class=m style="margin-bottom:8px">${esc(cur.t)}</div><h3>Seen by (${sn.length})</h3>${sn.map(nm).join('')||'<p class=m>Nobody yet</p>'}<h3>Not seen yet (${ns.length})</h3>${ns.map(nm).join('')||'<p class=m>Everyone has seen it</p>'}`};
  const openInfo=id=>{const x=msgs.find(d=>d.id===id);if(!x||!G)return;const m=x.data(),pp=popup('<h3>Message info</h3><div id=mi></div><button class=ghost id=pc>Close</button>');cur={at:m.at,t:snip(m),pp};$('#pc').onclick=()=>pp.remove();fillInfo()};
  const paintTicks=()=>{document.querySelectorAll('#log .tk').forEach(a=>{const o=others().length,k=seenBy(+a.dataset.at).length;a.textContent=k?'✓✓':'✓';a.classList.toggle('blue',o>0&&k===o)});fillInfo()};
- const markRead=force=>{if(!G||document.hidden||!document.hasFocus()||!msgs.length)return;const t=Date.now();clearTimeout(mt);if(!force&&t-lastMark<3000){mt=setTimeout(()=>markRead(true),3000-(t-lastMark));return}lastMark=t;const last=Math.max(...msgs.map(x=>x.data().at||0));gRead[gid]=Math.max(gRead[gid]||0,last);recountG(gid);setDoc(doc(db,'groups',gid,'reads',uid),{at:last,t}).catch(warn)};
+ const markRead=force=>{if(!G||document.hidden||!msgs.length)return;const t=Date.now();clearTimeout(mt);if(!force&&t-lastMark<3000){mt=setTimeout(()=>markRead(true),3000-(t-lastMark));return}lastMark=t;const last=Math.max(...msgs.map(x=>x.data().at||0));gRead[gid]=Math.max(gRead[gid]||0,last);recountG(gid);setDoc(doc(db,'groups',gid,'reads',uid),{at:last,t}).catch(warn)};
  const fo=()=>markRead(true);addEventListener('focus',fo);document.addEventListener('visibilitychange',fo);view.push(()=>{removeEventListener('focus',fo);document.removeEventListener('visibilitychange',fo);clearTimeout(mt)});
  view.push(onSnapshot(collection(gref,'reads'),s=>{rd={};s.forEach(d=>rd[d.id]=d.data().at||0);paintTicks()},warn));
  const lg=$('#log');let lp;
