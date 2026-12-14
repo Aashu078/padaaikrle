@@ -439,14 +439,16 @@ body.chat #v{flex:1;display:flex;min-width:0;height:100%}
 }
 
 /* Toasts */
-#toasts{position:fixed;right:16px;bottom:16px;z-index:5;max-width:85vw}
+#toasts{position:fixed;right:16px;top:16px;z-index:100;max-width:min(360px,85vw);pointer-events:none}
 .toast{
   background:linear-gradient(135deg,rgba(24,31,78,.95),rgba(13,17,48,.95));
   border:1px solid rgba(56,189,248,.45);
   border-radius:14px;padding:12px 16px;margin-top:8px;
   box-shadow:0 12px 32px rgba(0,0,0,.55);
   backdrop-filter:blur(12px);
+  animation:tin .25s ease-out both;pointer-events:auto;cursor:pointer;
 }
+@keyframes tin{from{opacity:0;transform:translateY(-12px)}}
 
 .fr .fa{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}.fr .fa button{margin:0}
 .fr .fa .rm{margin-left:auto;color:#fb7185;border-color:rgba(244,63,94,.45)}
@@ -601,7 +603,7 @@ async function start(){
  app.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>show(b.dataset.t));
  $('#tg').onclick=()=>{const m=$('#side').classList.toggle('mini');localStorage.setItem('mini',m?1:0)};
  if($('#fs'))$('#fs').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
- $('#out').onclick=async()=>{await updateDoc(doc(db,'users',uid),{last:0});await swFlush();clearInterval(swIv);signOut(auth);T=null;clearInterval(tick)};
+ $('#out').onclick=async()=>{unread={};gun={};updateBadge();await updateDoc(doc(db,'users',uid),{last:0});await swFlush();clearInterval(swIv);signOut(auth);T=null;clearInterval(tick)};
  listenDelivery();watchFriends();watchGroups();
  try{T=JSON.parse(localStorage.getItem('timer'+uid));if(T){clearInterval(tick);tick=setInterval(paint,500)}}catch{}try{SW=JSON.parse(localStorage.getItem(swKey()));if(SW?.on&&Date.now()-(SW.hb||SW.t0)>300000){SW.acc+=(SW.hb||SW.t0)-SW.t0;SW.on=false;swSave()}}catch{SW=null}swLoop();show('Home');
  $('#v').insertAdjacentHTML('beforebegin',window.Notification?.permission==='default'?'<button id=nt class=ghost>🔔 Turn on notifications</button>':'');
@@ -798,7 +800,7 @@ async function Tests(){
 }
 const myLinks=()=>query(collection(db,'friends'),where('users','array-contains',uid));
 function toast(t){
- const e=document.createElement('div');e.className='toast';e.setAttribute('role','status');e.textContent=t;$('#toasts').append(e);setTimeout(()=>e.remove(),6000);
+ const e=document.createElement('div');e.className='toast';e.setAttribute('role','status');e.textContent=t;e.onclick=()=>e.remove();$('#toasts').append(e);setTimeout(()=>e.remove(),6000);
  if(document.hidden&&window.Notification?.permission==='granted')try{new Notification('Padhai with Lugai',{body:t})}catch{}
 }
 function watchFriends(){
@@ -809,7 +811,22 @@ function watchFriends(){
  })));
 }
 let unread={},lastAt={},frRe=null,lastAtG={},grRe=null;
-function badge(){const k=Object.values(unread).filter(n=>n>0).length,fb=$('[data-t=Friends] .bd');if(fb)fb.textContent=k||'';document.querySelectorAll('[data-cid]').forEach(b=>{const n=unread[b.dataset.cid]||0;b.textContent='Chat'+(n?` (${n})`:'')})}
+const BASE_TITLE=document.title;let ICON=null;
+function updateBadge(){
+ const n=Object.values(unread).filter(x=>x>0).length+Object.values(gun).filter(x=>x>0).length;
+ document.title=(n?`(${n}) `:'')+BASE_TITLE;
+ try{n?navigator.setAppBadge?.(n):navigator.clearAppBadge?.()}catch{}
+ const draw=()=>{
+  const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');
+  if(ICON&&ICON.naturalWidth)x.drawImage(ICON,0,0,64,64);
+  else{const g=x.createLinearGradient(0,0,64,64);g.addColorStop(0,'#4f7cff');g.addColorStop(1,'#c94fd6');x.fillStyle=g;x.fillRect(0,0,64,64);x.font='34px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('🎓',32,34)}
+  if(n){x.fillStyle='#ef4444';x.beginPath();x.arc(46,18,17,0,7);x.fill();x.fillStyle='#fff';x.font='bold 22px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(n>99?'99+':String(n),46,19)}
+  let l=document.querySelector('link[rel~=icon]');if(!l){l=document.createElement('link');l.rel='icon';document.head.append(l)}
+  try{l.type='image/png';l.href=c.toDataURL('image/png')}catch{}
+ };
+ if(ICON===null){ICON=new Image();ICON.onload=draw;ICON.onerror=draw;ICON.src='icon.png'}else draw();
+}
+function badge(){const k=Object.values(unread).filter(n=>n>0).length,fb=$('[data-t=Friends] .bd');if(fb)fb.textContent=k||'';document.querySelectorAll('[data-cid]').forEach(b=>{const n=unread[b.dataset.cid]||0;b.textContent='Chat'+(n?` (${n})`:'')});updateBadge()}
 function listenDelivery(){
  unread={};lastAt={};
  const done=new Set();
@@ -927,7 +944,7 @@ async function joinByCode(raw){
 let gun={},gRead={},gDocs={};
 const recountG=id=>{const b=gRead[id]||0;gun[id]=(gDocs[id]||[]).filter(x=>x.from!==uid&&x.at>b).length;badgeG()};
 function popup(html){const p=document.createElement('div');p.className='pop';p.innerHTML=`<div class=c>${html}</div>`;p.onclick=e=>{if(e.target===p)p.remove()};document.body.append(p);return p}
-const badgeG=()=>{const k=Object.values(gun).filter(n=>n>0).length,gb=$('[data-t=Groups] .bd');if(gb)gb.textContent=k||'';badgeG2()};
+const badgeG=()=>{const k=Object.values(gun).filter(n=>n>0).length,gb=$('[data-t=Groups] .bd');if(gb)gb.textContent=k||'';badgeG2();updateBadge()};
 const badgeG2=()=>document.querySelectorAll('[data-g]').forEach(b=>{const n=gun[b.dataset.g]||0;b.textContent='Open'+(n?` (${n})`:'')});
 function watchGroups(){
  const seenG=new Set();gun={};gRead={};gDocs={};lastAtG={};
