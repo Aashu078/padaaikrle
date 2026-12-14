@@ -451,6 +451,14 @@ body.chat #v{flex:1;display:flex;min-width:0;height:100%}
 .fr .fa{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}.fr .fa button{margin:0}
 .fr .fa .rm{margin-left:auto;color:#fb7185;border-color:rgba(244,63,94,.45)}
 .msg .act a{margin-right:10px}
+.gtop{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.ico{width:42px;height:42px;padding:0;display:grid;place-items:center;border-radius:12px}
+.ico svg,.fab svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.jp{display:flex;gap:8px;align-items:center;padding:10px 12px}.jp[hidden]{display:none}.jp input{margin:0;flex:1}.jp button{margin:0}
+.fab{position:fixed;right:24px;bottom:24px;width:56px;height:56px;padding:0;border-radius:50%;display:grid;place-items:center;z-index:20;box-shadow:0 10px 28px rgba(80,90,255,.45)}
+.pop{position:fixed;inset:0;background:rgba(3,5,15,.65);backdrop-filter:blur(4px);display:grid;place-items:center;z-index:60;padding:16px}
+.pop>.c{width:min(420px,100%);max-height:85dvh;overflow:auto;margin:0}
+.tk{text-decoration:none;color:inherit;cursor:pointer}
 </style>
 </head>
 <body><div id="toasts"></div><main id="app">Loading…</main>
@@ -598,7 +606,7 @@ async function start(){
  const j=location.hash.match(/^#join=([a-z0-9]+)/i);if(j){history.replaceState(null,'',location.pathname+location.search);joinByCode(j[1])}
 }
 let view=[],timer;
-function show(t){document.body.classList.remove('chat');curG=null;$('#v').className=(t==='Home'?'home':'')+' fresh';setTimeout(()=>$('#v')?.classList.remove('fresh'),450);document.querySelectorAll('[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===t));view.forEach(f=>f());view=[];clearInterval(timer);({Home,Timer,Chapters,Friends,Groups,Rank,Planner,Admin})[t]()}
+function show(t){document.querySelectorAll('.pop').forEach(p=>p.remove());document.body.classList.remove('chat');curG=null;$('#v').className=(t==='Home'?'home':'')+' fresh';setTimeout(()=>$('#v')?.classList.remove('fresh'),450);document.querySelectorAll('[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===t));view.forEach(f=>f());view=[];clearInterval(timer);({Home,Timer,Chapters,Friends,Groups,Rank,Planner,Admin})[t]()}
 const V=h=>$('#v').innerHTML=h;
 
 const waveSVG=g=>{
@@ -884,7 +892,7 @@ function chat(o,u){
  $('#m').onkeydown=e=>{if(e.key==='Enter')send()};
 }
 function Groups(){
- V(`<div class=c><h3>Create a group</h3><input id=gn maxlength=40 placeholder="Group name"><button id=gc>Create group</button></div><div class=c><h3>Join with invite link</h3><input id=jc placeholder="Paste invite link or code"><button id=jb>Join</button></div><div id=gl></div>`);
+ V(`<div class=gtop><h3 style="margin:0">Groups</h3><button id=jt class="ghost ico" title="Join with invite link" aria-label="Join with invite link">${SVG('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>')}</button></div><div id=jp class="c jp" hidden><input id=jc placeholder="Paste invite link or code"><button id=jb>Join</button></div><div id=gl></div><button id=gfab class=fab title="Create group" aria-label="Create group">${SVG('<path d="M12 5v14M5 12h14"/>')}</button>`);
  let gs=null;
  const draw=()=>{
   if(!$('#gl')||!gs)return;
@@ -893,8 +901,14 @@ function Groups(){
  };
  grRe=draw;view.push(()=>{grRe=null});
  view.push(onSnapshot(myGroups(),s=>{gs=s;draw()}));
- $('#gc').onclick=async()=>{const name=$('#gn').value.trim();if(!name)return alert('Enter a group name');const ref=doc(collection(db,'groups')),code=newCode(),b=writeBatch(db);b.set(ref,{name,owner:uid,members:[uid],code,at:Date.now()});b.set(doc(db,'invites',code),{gid:ref.id,owner:uid});try{await b.commit();groupChat(ref.id)}catch(e){fail(e)}};
+ $('#jt').onclick=()=>{const j=$('#jp');j.hidden=!j.hidden;if(!j.hidden)$('#jc').focus()};
  $('#jb').onclick=()=>joinByCode($('#jc').value);
+ $('#jc').onkeydown=e=>{if(e.key==='Enter')joinByCode($('#jc').value)};
+ $('#gfab').onclick=()=>{
+  const p=popup(`<h3>Create a group</h3><input id=gn maxlength=40 placeholder="Group name"><button id=gc>Create group</button> <button id=gx class=ghost>Cancel</button>`);
+  const go=async()=>{const name=$('#gn').value.trim();if(!name)return alert('Enter a group name');const ref=doc(collection(db,'groups')),code=newCode(),b=writeBatch(db);b.set(ref,{name,owner:uid,members:[uid],code,at:Date.now()});b.set(doc(db,'invites',code),{gid:ref.id,owner:uid});try{await b.commit();p.remove();groupChat(ref.id)}catch(e){fail(e)}};
+  $('#gn').focus();$('#gc').onclick=go;$('#gx').onclick=()=>p.remove();$('#gn').onkeydown=e=>{if(e.key==='Enter')go()};
+ };
 }
 const myGroups=()=>query(collection(db,'groups'),where('members','array-contains',uid));
 async function joinByCode(raw){
@@ -907,24 +921,37 @@ async function joinByCode(raw){
  try{await updateDoc(ref,{members:arrayUnion(uid),joinCode:code})}catch{return alert('Could not join. The link may have been reset.')}
  groupChat(inv.gid);
 }
-let gun={};
+let gun={},gRead={},gDocs={};
+const recountG=id=>{const b=gRead[id]||0;gun[id]=(gDocs[id]||[]).filter(x=>x.from!==uid&&x.at>b).length;badgeG()};
+function popup(html){const p=document.createElement('div');p.className='pop';p.innerHTML=`<div class=c>${html}</div>`;p.onclick=e=>{if(e.target===p)p.remove()};document.body.append(p);return p}
 const badgeG=()=>{const k=Object.values(gun).filter(n=>n>0).length,gb=$('[data-t=Groups] .bd');if(gb)gb.textContent=k||'';badgeG2()};
 const badgeG2=()=>document.querySelectorAll('[data-g]').forEach(b=>{const n=gun[b.dataset.g]||0;b.textContent='Open'+(n?` (${n})`:'')});
 function watchGroups(){
- const t0=Date.now(),seenG=new Set();gun={};lastAtG={};
- subs.push(onSnapshot(myGroups(),s=>s.forEach(g=>{
+ const seenG=new Set();gun={};gRead={};gDocs={};lastAtG={};
+ subs.push(onSnapshot(myGroups(),s=>s.forEach(async g=>{
   if(seenG.has(g.id))return;seenG.add(g.id);
-  subs.push(onSnapshot(query(collection(db,'groups',g.id,'messages'),orderBy('at','desc'),limit(1)),m=>{lastAtG[g.id]=m.docs[0]?.data().at||0;grRe&&grRe()}));
-  subs.push(onSnapshot(query(collection(db,'groups',g.id,'messages'),where('at','>',t0)),m=>m.docChanges().forEach(c=>{
-   const x=c.doc.data();
-   if(c.type!=='added'||x.from===uid||(curG===g.id&&document.hasFocus()))return;
-   gun[g.id]=(gun[g.id]||0)+1;badgeG();
-   toast(x.mn?.includes(me.username)?`${x.n} mentioned you in ${g.data().name}`:`${x.n} in ${g.data().name}: ${snip(x)}`);
-  })));
+  const col=collection(db,'groups',g.id,'messages'),rref=doc(db,'groups',g.id,'reads',uid);
+  subs.push(onSnapshot(query(col,orderBy('at','desc'),limit(1)),m=>{lastAtG[g.id]=m.docs[0]?.data().at||0;grRe&&grRe()}));
+  let base=Date.now();
+  try{const r=await getDoc(rref);if(r.exists())base=r.data().at||base;else setDoc(rref,{at:base}).catch(()=>{})}catch{}
+  gRead[g.id]=Math.max(gRead[g.id]||0,base);
+  let first=true;
+  subs.push(onSnapshot(query(col,where('at','>',base)),m=>{
+   gDocs[g.id]=m.docs.map(d=>d.data());
+   const viewing=curG===g.id&&document.hasFocus();
+   if(!first)m.docChanges().forEach(c=>{
+    const x=c.doc.data();
+    if(c.type!=='added'||x.from===uid||viewing)return;
+    toast(x.mn?.includes(me.username)?`${x.n} mentioned you in ${g.data().name}`:`${x.n} in ${g.data().name}: ${snip(x)}`);
+   });
+   first=false;
+   if(viewing)gRead[g.id]=Date.now();
+   recountG(g.id);
+  }));
  })));
 }
 function groupChat(gid){
- view.forEach(f=>f());view=[];document.body.classList.add('chat');curG=gid;gun[gid]=0;badgeG();
+ view.forEach(f=>f());view=[];document.body.classList.add('chat');curG=gid;gRead[gid]=Date.now();recountG(gid);
  document.querySelectorAll('[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t==='Groups'));
  V(`<div class=chatbox><div class=chh><button class=ghost id=bk>←</button><div><b id=gname></b><div class=m id=gsub></div></div><button class=ghost id=gi title="Group info">ℹ️</button></div><div id=log></div><div id=mn class=mn hidden></div>${composer()}<div id=ip class=ip hidden></div></div>`);
  $('#bk').onclick=()=>show('Groups');
@@ -933,7 +960,15 @@ function groupChat(gid){
  const link=()=>`${location.origin}${location.pathname}#join=${G.code}`;
  const fmt=t=>esc(t).replace(/@([a-z0-9_]{3,20})/gi,(a,n)=>unm.has(n.toLowerCase())?`<span class="mt${n.toLowerCase()===me.username?' you':''}">${a}</span>`:a);
  const reply=id=>{const x=msgs.find(d=>d.id===id);x&&R.set({id,n:x.data().from===uid?me.name:x.data().n,t:snip(x.data())})};
- const renderLog=()=>{if(!$('#log'))return;const H=hid();$('#log').innerHTML=msgs.filter(x=>!H.has(x.id)).map(x=>{const m=x.data(),mine=m.from===uid;return msgHTML(x.id,m,mine,{name:mine?'':m.n,fmt})}).join('');wire(col,reply)};
+ let rd={},lastMark=0,mt=0;
+ const others=()=>G?G.members.filter(id=>id!==uid):[];
+ const seenBy=at=>others().filter(id=>(rd[id]||0)>=at);
+ const paintTicks=()=>document.querySelectorAll('#log .tk').forEach(a=>{const o=others().length,k=seenBy(+a.dataset.at).length;a.textContent=o?(k===o?'✓✓ ':'✓ ')+k+'/'+o:'✓';a.classList.toggle('blue',o>0&&k===o)});
+ const markRead=force=>{if(!G||document.hidden||!document.hasFocus())return;const t=Date.now();clearTimeout(mt);if(!force&&t-lastMark<4000){mt=setTimeout(()=>markRead(true),4000-(t-lastMark));return}lastMark=t;gRead[gid]=t;recountG(gid);setDoc(doc(db,'groups',gid,'reads',uid),{at:t}).catch(()=>{})};
+ const fo=()=>markRead(true);addEventListener('focus',fo);document.addEventListener('visibilitychange',fo);view.push(()=>{removeEventListener('focus',fo);document.removeEventListener('visibilitychange',fo);clearTimeout(mt)});
+ view.push(onSnapshot(collection(gref,'reads'),s=>{rd={};s.forEach(d=>rd[d.id]=d.data().at||0);paintTicks()},()=>{}));
+ $('#log').onclick=e=>{const a=e.target.closest('.tk');if(!a)return;e.preventDefault();const sn=seenBy(+a.dataset.at),ns=others().filter(id=>!sn.includes(id)),nm=id=>`<p>${esc(mem[id]?.name)} <span class=m>@${esc(mem[id]?.username)}</span></p>`;const pp=popup(`<h3>Seen by</h3>${sn.map(nm).join('')||'<p class=m>Nobody yet</p>'}<h3>Not seen yet</h3>${ns.map(nm).join('')||'<p class=m>Everyone has seen it</p>'}<button class=ghost id=pc>Close</button>`);$('#pc').onclick=()=>pp.remove()};
+ const renderLog=()=>{if(!$('#log'))return;const H=hid();$('#log').innerHTML=msgs.filter(x=>!H.has(x.id)).map(x=>{const m=x.data(),mine=m.from===uid;return msgHTML(x.id,m,mine,{name:mine?'':m.n,fmt,tick:mine?`<a href=# class=tk data-at="${m.at}"></a>`:''})}).join('');wire(col,reply);paintTicks();markRead()};
  const info=()=>{
   const own=G.owner===uid,ip=$('#ip');ipSig=JSON.stringify([G.name,G.code,G.members]);ip.hidden=false;
   ip.innerHTML=`<div class=iph><b>Group info</b><button class=ghost id=ix>✕</button></div>${own?`<label>Group name<input id=rn maxlength=40 value="${esc(G.name)}"></label><button id=rs>Rename</button>`:''}<h3>Invite link</h3><input id=lk readonly value="${esc(link())}"><button id=cp2>Copy</button> ${navigator.share?'<button id=sh class=ghost>Share</button>':''} ${own?'<button id=rl class=ghost>Reset link</button><div class=m>Resetting makes the old link stop working.</div>':'<div class=m>Only the creator can reset the link.</div>'}<h3>Members (${G.members.length})</h3>${G.members.map(id=>`<p>${esc(mem[id]?.name)} <span class=m>@${esc(mem[id]?.username)}${id===G.owner?' · creator':''}</span></p>`).join('')}${own?'<button id=dg class=ghost>Delete group</button>':'<button id=lg class=ghost>Leave group</button>'}`;
@@ -969,7 +1004,7 @@ function groupChat(gid){
  const send=()=>{
   const text=$('#m').value.trim(),img=P.get();if((!text&&!img)||!G)return;$('#m').value='';P.clear();$('#mn').hidden=true;
   const mn=[...new Set((text.match(/@[a-z0-9_]{3,20}/gi)||[]).map(x=>x.slice(1).toLowerCase()).filter(u=>unm.has(u)&&u!==me.username))],rp=R.get();R.set(null);
-  addDoc(col,{from:uid,n:me.name,text,...(img&&{img}),at:Date.now(),mn,...(rp&&{rp})}).catch(fail);
+  addDoc(col,{from:uid,n:me.name,text,...(img&&{img}),at:Date.now(),mn,...(rp&&{rp})}).catch(fail);markRead(true);
  };
  const P=attach();view.push(P.off);
  $('#s').onclick=send;$('#m').oninput=suggest;
