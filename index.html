@@ -464,13 +464,19 @@ body.chat #v{flex:1;display:flex;min-width:0;height:100%}
 .who{display:flex;gap:10px;align-items:center;padding:6px 0}
 .av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#4f7cff,#c94fd6);font-weight:700;color:#fff;flex:none}
 .msg.me{-webkit-touch-callout:none}
+.rxs{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.rxc{display:inline-flex;gap:4px;align-items:center;padding:2px 9px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);font-size:13px;cursor:pointer}
+.rxc.mine{background:rgba(79,124,255,.32);border-color:rgba(79,124,255,.8)}
+.rxp{display:flex;gap:2px;flex-wrap:wrap;margin-top:6px;padding:5px;border-radius:14px;background:rgba(10,12,35,.96);border:1px solid rgba(255,255,255,.14);width:fit-content}
+.rxe{font-size:21px;cursor:pointer;padding:2px 5px;border-radius:9px}.rxe:hover{background:rgba(255,255,255,.14)}
+#gsub.typing{color:#34d399;font-weight:600}
 </style>
 </head>
 <body><div id="toasts"></div><main id="app">Loading…</main>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,updatePassword} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {getFirestore,doc,getDoc,setDoc,updateDoc,deleteDoc,addDoc,collection,getDocs,onSnapshot,query,where,orderBy,writeBatch,limit,limitToLast,arrayUnion,arrayRemove} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {getFirestore,doc,getDoc,setDoc,updateDoc,deleteField,deleteDoc,addDoc,collection,getDocs,onSnapshot,query,where,orderBy,writeBatch,limit,limitToLast,arrayUnion,arrayRemove} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // Firebase web config
 const cfg={apiKey:"AIzaSyAwQOBiMyPkQrW2LhD9GtP1SnQ5ZTkCtfc",authDomain:"ibworld-816e2.firebaseapp.com",projectId:"ibworld-816e2",appId:"1:806219156062:web:c86899b3cfbd2ee827c2cf"};
@@ -868,15 +874,22 @@ const hideMsg=id=>{try{localStorage.setItem('hid'+uid,JSON.stringify([...hid(),i
 function msgHTML(id,m,mine,o={}){
  const rp=m.rp?`<div class=q data-go="${esc(m.rp.id)}"><b>${esc(m.rp.n)}</b><br>${esc(m.rp.t)}</div>`:'';
  const im=m.img?.startsWith('data:image/jpeg;base64,')?`<img src="${esc(m.img)}"><br>`:'';
- return`<div class="msg ${mine?'me':''}" data-id="${esc(id)}">${o.name?`<b class=sn style="color:${hue(m.from)}">${esc(o.name)}</b><br>`:''}${rp}${im}${(o.fmt||esc)(m.text)} <span class=m>${new Date(m.at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})} ${o.tick||''}</span><div class=act><a href=# data-rp="${esc(id)}">↩ Reply</a> <a href=# data-dm="${esc(id)}">🗑 Delete for me</a>${o.info&&mine?` <a href=# data-info="${esc(id)}">ℹ️ Info</a>`:''}${mine?` <a href=# data-del="${esc(id)}">Delete for everyone</a>`:''}</div></div>`}
+ const rc={};Object.values(m.rx||{}).forEach(e=>rc[e]=(rc[e]||0)+1);const my=m.rx?.[uid]||'';
+ const chips=Object.keys(rc).length?`<div class=rxs>${Object.entries(rc).map(([e,n])=>`<span class="rxc ${e===my?'mine':''}" data-chip data-e="${esc(e)}">${esc(e)} ${n}</span>`).join('')}</div>`:'';
+ return`<div class="msg ${mine?'me':''}" data-id="${esc(id)}" data-my="${esc(my)}">${o.name?`<b class=sn style="color:${hue(m.from)}">${esc(o.name)}</b><br>`:''}${rp}${im}${(o.fmt||esc)(m.text)} <span class=m>${new Date(m.at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})} ${o.tick||''}</span>${chips}<div class=act><a href=# data-rx>😊 React</a> <a href=# data-rp="${esc(id)}">↩ Reply</a> <a href=# data-dm="${esc(id)}">🗑 Delete for me</a>${o.info&&mine?` <a href=# data-info="${esc(id)}">ℹ️ Info</a>`:''}${mine?` <a href=# data-del="${esc(id)}">Delete for everyone</a>`:''}</div></div>`}
+const EMO=['👍','❤️','😂','😮','😢','🙏','🔥','👏'];
+const react=(col,id,my,e)=>updateDoc(doc(col,id),{['rx.'+uid]:my===e?deleteField():e}).catch(fail);
 function wire(col,reply){
  const log=$('#log');
+ if(!log._sw){log._sw=1;log.addEventListener('scroll',()=>{log.dataset.stick=(log.scrollHeight-log.scrollTop-log.clientHeight<120)?'1':'0'})}
+ log.querySelectorAll('[data-rx]').forEach(a=>a.onclick=e=>{e.preventDefault();const m=a.closest('.msg'),ex=m.querySelector('.rxp');if(ex){ex.remove();return}m.insertAdjacentHTML('beforeend',`<div class=rxp>${EMO.map(x=>`<span class=rxe data-pick="${x}">${x}</span>`).join('')}</div>`);m.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>react(col,m.dataset.id,m.dataset.my,b.dataset.pick))});
+ log.querySelectorAll('[data-chip]').forEach(c=>c.onclick=()=>{const m=c.closest('.msg');react(col,m.dataset.id,m.dataset.my,c.dataset.e)});
  log.querySelectorAll('[data-del]').forEach(a=>a.onclick=e=>{e.preventDefault();confirm('Delete for everyone?')&&deleteDoc(doc(col,a.dataset.del))});
  log.querySelectorAll('[data-dm]').forEach(a=>a.onclick=e=>{e.preventDefault();hideMsg(a.dataset.dm);a.closest('.msg').remove()});
  log.querySelectorAll('[data-rp]').forEach(a=>a.onclick=e=>{e.preventDefault();reply(a.dataset.rp)});
  log.querySelectorAll('.msg').forEach(m=>m.ondblclick=()=>reply(m.dataset.id));
  log.querySelectorAll('[data-go]').forEach(q=>q.onclick=()=>{const t=log.querySelector(`[data-id="${CSS.escape(q.dataset.go)}"]`);if(t){t.scrollIntoView({block:'center'});t.classList.add('hl');setTimeout(()=>t.classList.remove('hl'),1300)}});
- log.scrollTop=1e9;
+ if(log.dataset.stick!=='0')log.scrollTop=1e9;
 }
 function attach(){
  let img=null;
@@ -1011,16 +1024,21 @@ function groupChat(gid){
   if($('#sh'))$('#sh').onclick=()=>navigator.share({title:G.name,text:`Join my group "${G.name}" on Padhai with Lugai`,url:link()}).catch(()=>{});
  };
  $('#gi').onclick=()=>{if(!G)return;$('#ip').hidden?info():$('#ip').hidden=true};
+ const typ={};let tt2,tFirst=true,lt=0;
+ const paintSub=()=>{const el=$('#gsub');if(!el||!G)return;const now=Date.now(),t=Object.keys(typ).filter(id=>typ[id]>now).map(id=>mem[id]?.name||'Someone');el.textContent=t.length?(t.length===1?`${t[0]} is typing…`:t.length===2?`${t[0]} and ${t[1]} are typing…`:`${t.length} people are typing…`):G.members.length+' members';el.classList.toggle('typing',!!t.length);clearTimeout(tt2);if(t.length)tt2=setTimeout(paintSub,1000)};
+ const ping=()=>{if(!$('#m').value||Date.now()-lt<2500||!G)return;lt=Date.now();setDoc(doc(db,'groups',gid,'typing',uid),{at:lt,n:me.name}).catch(()=>{})};
+ view.push(onSnapshot(collection(gref,'typing'),s=>{s.docChanges().forEach(c=>{if(c.type!=='removed'&&c.doc.id!==uid&&!tFirst)typ[c.doc.id]=Date.now()+4000});tFirst=false;paintSub()},()=>{}));
+ view.push(()=>clearTimeout(tt2));
  view.push(onSnapshot(gref,async d=>{
   if(!d.exists())return show('Groups');
   G=d.data();if(!$('#gname'))return;
-  $('#gname').textContent=G.name;$('#gsub').textContent=G.members.length+' members';
+  $('#gname').textContent=G.name;paintSub();
   await Promise.all(G.members.filter(id=>!mem[id]).map(async id=>{mem[id]=(await get('users',id))||{name:'Unknown',username:'unknown'}}));
   unm=new Map(G.members.map(id=>[mem[id].username,id]));
   if(!$('#ip').hidden&&JSON.stringify([G.name,G.code,G.members])!==ipSig)info();
   renderLog();
  },()=>show('Groups')));
- view.push(onSnapshot(query(col,orderBy('at'),limitToLast(100)),s=>{msgs=s.docs;renderLog()}));
+ view.push(onSnapshot(query(col,orderBy('at'),limitToLast(100)),s=>{s.docChanges().forEach(c=>{if(c.type==='added')typ[c.doc.data().from]=0});msgs=s.docs;renderLog();paintSub()}));
  const pick=u=>{const i=$('#m'),p=i.selectionStart,v=i.value.slice(0,p).replace(/@([a-z0-9_]*)$/i,'@'+u+' ');i.value=v+i.value.slice(p);i.focus();i.setSelectionRange(v.length,v.length);$('#mn').hidden=true};
  const suggest=()=>{
   const i=$('#m'),x=i.value.slice(0,i.selectionStart).match(/(^|\s)@([a-z0-9_]*)$/i),box=$('#mn');
@@ -1036,7 +1054,7 @@ function groupChat(gid){
   addDoc(col,{from:uid,n:me.name,text,...(img&&{img}),at:Date.now(),mn,...(rp&&{rp})}).catch(fail);markRead(true);
  };
  const P=attach();view.push(P.off);
- $('#s').onclick=send;$('#m').oninput=suggest;
+ $('#s').onclick=send;$('#m').oninput=()=>{suggest();ping()};
  $('#m').onkeydown=e=>{if(e.key!=='Enter')return;const f=$('#mn [data-u]');if(!$('#mn').hidden&&f){e.preventDefault();pick(f.dataset.u)}else send()};
  $('#ph').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||!G)return;try{const img=await shrink(f),rp=R.get();R.set(null);await addDoc(col,{from:uid,n:me.name,text:'',img,at:Date.now(),mn:[],...(rp&&{rp})})}catch(x){fail(x)}};
  $('#m').focus();
