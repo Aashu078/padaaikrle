@@ -1,8 +1,9 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name=mobile-web-app-capable content=yes><meta name=apple-mobile-web-app-capable content=yes>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"><meta name=mobile-web-app-capable content=yes><meta name=apple-mobile-web-app-capable content=yes>
 <link rel=manifest href=manifest.json><link rel=icon href=icon.png><link rel=apple-touch-icon href=icon.png><meta name=theme-color content="#080b1e">
+<script src=pwa.js defer></script>
 <title>Padhai with Lugai – JEE/NEET prep</title>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
@@ -474,6 +475,26 @@ body.chat #v{flex:1;display:flex;min-width:0;height:100%}
 .dot.on{background:#22c55e;box-shadow:0 0 7px rgba(34,197,94,.85)}
 .msg .blue,.msg .tk.blue{color:#0a7a35;font-weight:800;background:rgba(255,255,255,.92);border-radius:6px;padding:0 5px;text-shadow:none}
 </style>
+<style>
+.msg .act a{display:inline-block;white-space:nowrap;padding:4px 0}
+@media(hover:none){
+ .msg .act{display:none!important}
+ .msg.sel .act{display:block!important;opacity:1}
+}
+@media(max-width:720px){
+ #fs{display:none!important}
+ body.chat #side{display:none!important}
+ body.chat #shell{height:var(--vh,100dvh);min-height:0;overflow:hidden}
+ body.chat #pane{width:100%;height:var(--vh,100dvh);padding:0}
+ body.chat .chatbox{min-height:0}
+ body.chat .chh{padding:calc(8px + env(safe-area-inset-top,0px)) 10px 8px}
+ body.chat .chh button{width:auto;min-width:40px;padding:8px 12px}
+ body.chat #log{min-height:0;padding:10px;overscroll-behavior:contain}
+ body.chat .msg{max-width:82%;padding:8px 12px}
+ body.chat .chf{padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px));gap:6px}
+ body.chat .chf input{min-width:0;width:0}
+}
+</style>
 </head>
 <body><div id="toasts"></div><main id="app">Loading…</main>
 <script type="module">
@@ -808,9 +829,16 @@ async function Tests(){
  $('#a').onclick=()=>updateDoc(doc(db,'private',uid),{scores:[...p.scores,{n:$('#n').value,s:$('#s').value}]}).then(Tests);
 }
 const myLinks=()=>query(collection(db,'friends'),where('users','array-contains',uid));
+async function notify(body){
+ const title='Padhai with Lugai',opt={body,icon:'icon-192.png',tag:body,renotify:true};
+ try{
+  const reg=await navigator.serviceWorker?.getRegistration();
+  if(reg?.active)await reg.showNotification(title,opt);else new Notification(title,opt);
+ }catch(err){console.warn('notification failed',err)}
+}
 function toast(t){
  const e=document.createElement('div');e.className='toast';e.setAttribute('role','status');e.textContent=t;e.onclick=()=>e.remove();$('#toasts').append(e);setTimeout(()=>e.remove(),6000);
- if(document.hidden&&window.Notification?.permission==='granted')try{new Notification('Padhai with Lugai',{body:t})}catch{}
+ if(document.hidden&&window.Notification?.permission==='granted')notify(t);
 }
 function watchFriends(){
  const seenIds=new Set();
@@ -868,7 +896,7 @@ function Friends(){
  frRe=()=>lastS&&handler(lastS,false);
  view.push(onSnapshot(myLinks(),handler));view.push(()=>{frRe=null});
 }
-const composer=()=>`<div id=rp class=rp hidden></div><div id=pv class=rp hidden></div><div class=chf><label class=ib title=Photo>📷<input type=file id=ph accept="image/*" hidden></label><input id=m maxlength=1000 placeholder=Message autocomplete=off><button id=s>Send</button></div>`;
+const composer=()=>`<div id=rp class=rp hidden></div><div id=pv class=rp hidden></div><div class=chf><label class=ib title=Photo>📷<input type=file id=ph accept="image/*" hidden></label><input id=m maxlength=1000 placeholder=Message autocomplete=off enterkeyhint=send><button id=s>Send</button></div>`;
 const hue=id=>`hsl(${[...String(id)].reduce((a,c)=>a+c.charCodeAt(0),0)%360} 70% 65%)`;
 const snip=m=>(m.text||'📷 Photo').slice(0,80);
 function replier(){let r=null;const set=x=>{r=x;const b=$('#rp');b.hidden=!x;b.innerHTML=x?`<span>↩ <b>${esc(x.n)}</b>: ${esc(x.t)}</span><a href=# id=rx>✕</a>`:'';if(x){$('#rx').onclick=e=>{e.preventDefault();set(null)};$('#m').focus()}};return{get:()=>r,set}}
@@ -996,17 +1024,25 @@ function groupChat(gid){
  const link=()=>`${location.origin}${location.pathname}#join=${G.code}`;
  const fmt=t=>esc(t).replace(/@([a-z0-9_]{3,20})/gi,(a,n)=>unm.has(n.toLowerCase())?`<span class="mt${n.toLowerCase()===me.username?' you':''}">${a}</span>`:a);
  const reply=id=>{const x=msgs.find(d=>d.id===id);x&&R.set({id,n:x.data().from===uid?me.name:x.data().n,t:snip(x.data())})};
- let rd={},lastMark=0,mt=0,warned=0,cur=null;
+ let rd={},rdT={},lastMark=0,mt=0,warned=0,cur=null;
  const warn=()=>{if(!warned){warned=1;toast('Seen status needs the updated Firebase rules')}};
  const others=()=>G?G.members.filter(id=>id!==uid):[];
  const seenBy=at=>{const lf={};msgs.forEach(d=>{const m=d.data();lf[m.from]=Math.max(lf[m.from]||0,m.at||0)});return others().filter(id=>Math.max(rd[id]||0,lf[id]||0)>=at)};
- const nm=id=>`<div class=who><span class=av>${esc((mem[id]?.name||'?')[0].toUpperCase())}</span><span><i class=dot data-u="${id}"></i><b>${esc(mem[id]?.name)}</b> <span class=m>@${esc(mem[id]?.username)}</span></span></div>`;
- const fillInfo=()=>{if(!cur)return;if(!document.body.contains(cur.pp)){cur=null;return}const sn=seenBy(cur.at),ns=others().filter(id=>!sn.includes(id));$('#mi').innerHTML=`<div class=m style="margin-bottom:8px">${esc(cur.t)}</div><h3>Seen by (${sn.length})</h3>${sn.map(nm).join('')||'<p class=m>Nobody yet</p>'}<h3>Not seen yet (${ns.length})</h3>${ns.map(nm).join('')||'<p class=m>Everyone has seen it</p>'}`;paintDots()};
+ const seenTime=(id,at)=>{
+  const later=msgs.map(d=>d.data()).filter(m=>m.from===id&&m.at>at).map(m=>m.at);
+  if(rd[id]>=at&&rdT[id])later.push(rdT[id]);
+  if(!later.length)return'';
+  const d=new Date(Math.min(...later)),hm=d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+  const day=d.toDateString()===new Date().toDateString()?'':d.toLocaleDateString([],{day:'numeric',month:'short'})+', ';
+  return(rd[id]===at?'':'by ')+day+hm;
+ };
+ const nm=(id,at)=>`<div class=who><span class=av>${esc((mem[id]?.name||'?')[0].toUpperCase())}</span><span><i class=dot data-u="${id}"></i><b>${esc(mem[id]?.name)}</b> <span class=m>@${esc(mem[id]?.username)}</span>${at&&seenTime(id,at)?`<br><span class=m>👁 ${esc(seenTime(id,at))}</span>`:''}</span></div>`;
+ const fillInfo=()=>{if(!cur)return;if(!document.body.contains(cur.pp)){cur=null;return}const sn=seenBy(cur.at),ns=others().filter(id=>!sn.includes(id));$('#mi').innerHTML=`<div class=m style="margin-bottom:8px">${esc(cur.t)}</div><h3>Seen by (${sn.length})</h3>${sn.map(id=>nm(id,cur.at)).join('')||'<p class=m>Nobody yet</p>'}<h3>Not seen yet (${ns.length})</h3>${ns.map(id=>nm(id)).join('')||'<p class=m>Everyone has seen it</p>'}`;paintDots()};
  const openInfo=id=>{const x=msgs.find(d=>d.id===id);if(!x||!G)return;const m=x.data(),pp=popup('<h3>Message info</h3><div id=mi></div><button class=ghost id=pc>Close</button>');cur={at:m.at,t:snip(m),pp};$('#pc').onclick=()=>pp.remove();fillInfo()};
  const paintTicks=()=>{document.querySelectorAll('#log .tk').forEach(a=>{const o=others().length,k=seenBy(+a.dataset.at).length;a.textContent=k?'✓✓':'✓';a.classList.toggle('blue',o>0&&k===o)});fillInfo()};
- const markRead=force=>{if(!G||document.hidden||!msgs.length)return;const t=Date.now();clearTimeout(mt);if(!force&&t-lastMark<3000){mt=setTimeout(()=>markRead(true),3000-(t-lastMark));return}lastMark=t;const last=Math.max(...msgs.map(x=>x.data().at||0));gRead[gid]=Math.max(gRead[gid]||0,last);recountG(gid);setDoc(doc(db,'groups',gid,'reads',uid),{at:last,t}).catch(warn)};
+ const markRead=force=>{if(!G||document.hidden||!msgs.length)return;const t=Date.now();clearTimeout(mt);if(!force&&t-lastMark<3000){mt=setTimeout(()=>markRead(true),3000-(t-lastMark));return}lastMark=t;const last=Math.max(...msgs.map(x=>x.data().at||0));gRead[gid]=Math.max(gRead[gid]||0,last);recountG(gid);const k='rd'+uid+gid;if(last>+(localStorage.getItem(k)||0))setDoc(doc(db,'groups',gid,'reads',uid),{at:last,t}).then(()=>localStorage.setItem(k,last)).catch(warn)};
  const fo=()=>markRead(true);addEventListener('focus',fo);document.addEventListener('visibilitychange',fo);view.push(()=>{removeEventListener('focus',fo);document.removeEventListener('visibilitychange',fo);clearTimeout(mt)});
- view.push(onSnapshot(collection(gref,'reads'),s=>{rd={};s.forEach(d=>rd[d.id]=d.data().at||0);paintTicks()},warn));
+ view.push(onSnapshot(collection(gref,'reads'),s=>{rd={};rdT={};s.forEach(d=>{rd[d.id]=d.data().at||0;rdT[d.id]=d.data().t||0});paintTicks()},warn));
  const lg=$('#log');let lp;
  lg.onclick=e=>{const a=e.target.closest('.tk,[data-info]');if(!a)return;e.preventDefault();openInfo(a.dataset.info||a.closest('.msg').dataset.id)};
  lg.oncontextmenu=e=>{const m=e.target.closest('.msg.me');if(!m)return;e.preventDefault();openInfo(m.dataset.id)};
@@ -1110,6 +1146,35 @@ async function Admin(){
  $('#post').onclick=()=>setDoc(doc(db,'meta','news'),{text:$('#an').value}).then(()=>alert('Posted'));
  $('#v').querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{const r=doc(db,'blocked',b.dataset.b);(B[b.dataset.b]?deleteDoc(r):setDoc(r,{on:true})).then(Admin)});
 }
+</script>
+<script>
+(()=>{
+ const body=document.body,vv=window.visualViewport;
+ const fit=()=>{
+  const log=document.getElementById('log'),end=log&&log.scrollHeight-log.scrollTop-log.clientHeight<80;
+  document.documentElement.style.setProperty('--vh',(vv?vv.height:innerHeight)+'px');
+  if(body.classList.contains('chat'))scrollTo(0,0);
+  if(end)log.scrollTop=log.scrollHeight;
+ };
+ vv?.addEventListener('resize',fit);addEventListener('resize',fit);fit();
+ document.addEventListener('click',e=>{
+  if(e.target.closest('a,img,button,.q,.rxp,.rxc,.tk'))return;
+  const m=e.target.closest('.msg');
+  document.querySelectorAll('.msg.sel').forEach(x=>x!==m&&x.classList.remove('sel'));
+  m?.classList.toggle('sel');
+ });
+ document.addEventListener('pointerdown',e=>{if(e.target.closest('#s'))e.preventDefault()});
+ let pushed=false,skip=false;
+ new MutationObserver(()=>{
+  const chat=body.classList.contains('chat');
+  if(chat&&!pushed){history.pushState({chat:1},'');pushed=true;fit()}
+  else if(!chat&&pushed){pushed=false;skip=true;history.back()}
+ }).observe(body,{attributes:true,attributeFilter:['class']});
+ addEventListener('popstate',()=>{
+  if(skip){skip=false;return}
+  if(pushed){pushed=false;document.getElementById('bk')?.click()}
+ });
+})();
 </script>
 </body>
 </html>
