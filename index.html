@@ -797,13 +797,14 @@ function watchFriends(){
   subs.push(onSnapshot(doc(db,'users',o),d=>{const u=d.data(),now=online(u.last);if(was!==undefined&&now&&(!was||!online(was)))toast(u.name+' is now online');was=u.last||0}));
  })));
 }
-let unread={};
+let unread={},lastAt={},frRe=null,lastAtG={},grRe=null;
 function badge(){const k=Object.values(unread).filter(n=>n>0).length,fb=$('[data-t=Friends] .bd');if(fb)fb.textContent=k||'';document.querySelectorAll('[data-cid]').forEach(b=>{const n=unread[b.dataset.cid]||0;b.textContent='Chat'+(n?` (${n})`:'')})}
 function listenDelivery(){
- unread={};
+ unread={};lastAt={};
  const done=new Set();
  subs.push(onSnapshot(myLinks(),s=>s.forEach(f=>{
   if(f.data().status!=='ok'||done.has(f.id))return;done.add(f.id);
+  subs.push(onSnapshot(query(collection(db,'chats',f.id,'messages'),orderBy('at','desc'),limit(1)),m=>{lastAt[f.id]=m.docs[0]?.data().at||0;frRe&&frRe()}));
   subs.push(onSnapshot(query(collection(db,'chats',f.id,'messages'),where('s','==',false)),m=>{let n=0;m.forEach(x=>{const v=x.data();if(v.from===uid)return;n++;if(!v.d){updateDoc(x.ref,{d:true});toast('New message from a friend')}});unread[f.id]=n;badge()}));
  })));
 }
@@ -814,8 +815,11 @@ function Friends(){
   if(!r||r.uid===uid)return alert('User not found');
   setDoc(doc(db,'friends',pair(r.uid)),{users:[uid,r.uid],from:uid,status:'wait'}).then(()=>alert('Request sent')).catch(()=>alert('Request already exists'));
  };
- view.push(onSnapshot(myLinks(),async s=>{
-  const rows=await Promise.all(s.docs.map(async d=>{const f=d.data(),o=f.users.find(x=>x!==uid);return{d,f,o,u:await get('users',o)}}));
+ let lastS=null;const UC={};
+ const handler=async(s,fresh=true)=>{
+  lastS=s;
+  const rows=await Promise.all(s.docs.map(async d=>{const f=d.data(),o=f.users.find(x=>x!==uid);return{d,f,o,u:(!fresh&&UC[o])||(UC[o]=await get('users',o))}}));
+  rows.sort((a,b)=>(b.f.status==='ok'?lastAt[b.d.id]||0:Date.now())-(a.f.status==='ok'?lastAt[a.d.id]||0:Date.now()));
   if(!$('#fl'))return;
   $('#fl').innerHTML=rows.map(({d,f,o,u},i)=>u?`<div class="c fr"><div><b>${esc(u.name)}</b> @${esc(u.username)}<div class=m>${seen(u.last)}</div></div><div class=fa>${f.status==='ok'?`<button data-c=${i} data-cid="${d.id}">Chat${unread[d.id]?` (${unread[d.id]})`:''}</button><button data-p=${i}>Progress</button>`:f.from===uid?'<span class=m>Request pending</span>':`<button data-y=${i}>Accept</button>`}<button data-x=${i} class="ghost rm" title="Remove friend">🗑 Remove</button></div></div>`:'').join('')||'<p>Add your first friend by username.</p>';
   const on=(k,fn)=>$('#fl').querySelectorAll(`[data-${k}]`).forEach(b=>b.onclick=()=>fn(rows[b.dataset[k]]));
@@ -823,7 +827,9 @@ function Friends(){
   on('x',r=>confirm('Remove this friend?')&&deleteDoc(r.d.ref));
   on('p',async r=>{const g=await get('progress',r.o),el=$('#fp'),p=prog(r.u,g);el.innerHTML=`<div class=c><h3>${esc(r.u.name)}: ${p.n}/${p.t}</h3>${chart(g)}${stats(g)}<h3>Syllabus: ${p.pc}%</h3>${graph(r.u,g)}${SUB(r.u).map(x=>`<div class=m>${NAMES[x]}: ${chosen(r.u,g).filter(c=>c.s===x&&g.done.includes(c.id)).map(c=>esc(c.c)).join(', ')||'-'}</div>`).join('')}</div>`;el.scrollIntoView()});
   on('c',r=>chat(r.o,r.u));
- }));
+ };
+ frRe=()=>lastS&&handler(lastS,false);
+ view.push(onSnapshot(myLinks(),handler));view.push(()=>{frRe=null});
 }
 const composer=()=>`<div id=rp class=rp hidden></div><div id=pv class=rp hidden></div><div class=chf><label class=ib title=Photo>📷<input type=file id=ph accept="image/*" hidden></label><input id=m maxlength=1000 placeholder=Message autocomplete=off><button id=s>Send</button></div>`;
 const hue=id=>`hsl(${[...String(id)].reduce((a,c)=>a+c.charCodeAt(0),0)%360} 70% 65%)`;
@@ -879,11 +885,14 @@ function chat(o,u){
 }
 function Groups(){
  V(`<div class=c><h3>Create a group</h3><input id=gn maxlength=40 placeholder="Group name"><button id=gc>Create group</button></div><div class=c><h3>Join with invite link</h3><input id=jc placeholder="Paste invite link or code"><button id=jb>Join</button></div><div id=gl></div>`);
- view.push(onSnapshot(myGroups(),s=>{
-  if(!$('#gl'))return;
-  $('#gl').innerHTML=s.docs.sort((a,b)=>(b.data().at||0)-(a.data().at||0)).map(d=>{const g=d.data();return`<div class=c><b>${esc(g.name)}</b> <span class=m>${g.members.length} members${g.owner===uid?' · you created it':''}</span><br><button data-g="${d.id}">Open${gun[d.id]?` (${gun[d.id]})`:''}</button></div>`}).join('')||'<p class=m>No groups yet. Create one or join with a link.</p>';
+ let gs=null;
+ const draw=()=>{
+  if(!$('#gl')||!gs)return;
+  $('#gl').innerHTML=[...gs.docs].sort((a,b)=>Math.max(lastAtG[b.id]||0,b.data().at||0)-Math.max(lastAtG[a.id]||0,a.data().at||0)).map(d=>{const g=d.data();return`<div class=c><b>${esc(g.name)}</b> <span class=m>${g.members.length} members${g.owner===uid?' · you created it':''}</span><br><button data-g="${d.id}">Open${gun[d.id]?` (${gun[d.id]})`:''}</button></div>`}).join('')||'<p class=m>No groups yet. Create one or join with a link.</p>';
   $('#gl').querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>groupChat(b.dataset.g));
- }));
+ };
+ grRe=draw;view.push(()=>{grRe=null});
+ view.push(onSnapshot(myGroups(),s=>{gs=s;draw()}));
  $('#gc').onclick=async()=>{const name=$('#gn').value.trim();if(!name)return alert('Enter a group name');const ref=doc(collection(db,'groups')),code=newCode(),b=writeBatch(db);b.set(ref,{name,owner:uid,members:[uid],code,at:Date.now()});b.set(doc(db,'invites',code),{gid:ref.id,owner:uid});try{await b.commit();groupChat(ref.id)}catch(e){fail(e)}};
  $('#jb').onclick=()=>joinByCode($('#jc').value);
 }
@@ -902,9 +911,10 @@ let gun={};
 const badgeG=()=>{const k=Object.values(gun).filter(n=>n>0).length,gb=$('[data-t=Groups] .bd');if(gb)gb.textContent=k||'';badgeG2()};
 const badgeG2=()=>document.querySelectorAll('[data-g]').forEach(b=>{const n=gun[b.dataset.g]||0;b.textContent='Open'+(n?` (${n})`:'')});
 function watchGroups(){
- const t0=Date.now(),seenG=new Set();gun={};
+ const t0=Date.now(),seenG=new Set();gun={};lastAtG={};
  subs.push(onSnapshot(myGroups(),s=>s.forEach(g=>{
   if(seenG.has(g.id))return;seenG.add(g.id);
+  subs.push(onSnapshot(query(collection(db,'groups',g.id,'messages'),orderBy('at','desc'),limit(1)),m=>{lastAtG[g.id]=m.docs[0]?.data().at||0;grRe&&grRe()}));
   subs.push(onSnapshot(query(collection(db,'groups',g.id,'messages'),where('at','>',t0)),m=>m.docChanges().forEach(c=>{
    const x=c.doc.data();
    if(c.type!=='added'||x.from===uid||(curG===g.id&&document.hasFocus()))return;
