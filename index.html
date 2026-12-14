@@ -459,6 +459,9 @@ body.chat #v{flex:1;display:flex;min-width:0;height:100%}
 .pop{position:fixed;inset:0;background:rgba(3,5,15,.65);backdrop-filter:blur(4px);display:grid;place-items:center;z-index:60;padding:16px}
 .pop>.c{width:min(420px,100%);max-height:85dvh;overflow:auto;margin:0}
 .tk{text-decoration:none;color:inherit;cursor:pointer}
+.who{display:flex;gap:10px;align-items:center;padding:6px 0}
+.av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#4f7cff,#c94fd6);font-weight:700;color:#fff;flex:none}
+.msg.me{-webkit-touch-callout:none}
 </style>
 </head>
 <body><div id="toasts"></div><main id="app">Loading…</main>
@@ -848,7 +851,7 @@ const hideMsg=id=>{try{localStorage.setItem('hid'+uid,JSON.stringify([...hid(),i
 function msgHTML(id,m,mine,o={}){
  const rp=m.rp?`<div class=q data-go="${esc(m.rp.id)}"><b>${esc(m.rp.n)}</b><br>${esc(m.rp.t)}</div>`:'';
  const im=m.img?.startsWith('data:image/jpeg;base64,')?`<img src="${esc(m.img)}"><br>`:'';
- return`<div class="msg ${mine?'me':''}" data-id="${esc(id)}">${o.name?`<b class=sn style="color:${hue(m.from)}">${esc(o.name)}</b><br>`:''}${rp}${im}${(o.fmt||esc)(m.text)} <span class=m>${new Date(m.at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})} ${o.tick||''}</span><div class=act><a href=# data-rp="${esc(id)}">↩ Reply</a> <a href=# data-dm="${esc(id)}">🗑 Delete for me</a>${mine?` <a href=# data-del="${esc(id)}">Delete for everyone</a>`:''}</div></div>`}
+ return`<div class="msg ${mine?'me':''}" data-id="${esc(id)}">${o.name?`<b class=sn style="color:${hue(m.from)}">${esc(o.name)}</b><br>`:''}${rp}${im}${(o.fmt||esc)(m.text)} <span class=m>${new Date(m.at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})} ${o.tick||''}</span><div class=act><a href=# data-rp="${esc(id)}">↩ Reply</a> <a href=# data-dm="${esc(id)}">🗑 Delete for me</a>${o.info&&mine?` <a href=# data-info="${esc(id)}">ℹ️ Info</a>`:''}${mine?` <a href=# data-del="${esc(id)}">Delete for everyone</a>`:''}</div></div>`}
 function wire(col,reply){
  const log=$('#log');
  log.querySelectorAll('[data-del]').forEach(a=>a.onclick=e=>{e.preventDefault();confirm('Delete for everyone?')&&deleteDoc(doc(col,a.dataset.del))});
@@ -960,15 +963,24 @@ function groupChat(gid){
  const link=()=>`${location.origin}${location.pathname}#join=${G.code}`;
  const fmt=t=>esc(t).replace(/@([a-z0-9_]{3,20})/gi,(a,n)=>unm.has(n.toLowerCase())?`<span class="mt${n.toLowerCase()===me.username?' you':''}">${a}</span>`:a);
  const reply=id=>{const x=msgs.find(d=>d.id===id);x&&R.set({id,n:x.data().from===uid?me.name:x.data().n,t:snip(x.data())})};
- let rd={},lastMark=0,mt=0;
+ let rd={},lastMark=0,mt=0,warned=0,cur=null;
+ const warn=()=>{if(!warned){warned=1;toast('Seen status needs the updated Firebase rules')}};
  const others=()=>G?G.members.filter(id=>id!==uid):[];
  const seenBy=at=>others().filter(id=>(rd[id]||0)>=at);
- const paintTicks=()=>document.querySelectorAll('#log .tk').forEach(a=>{const o=others().length,k=seenBy(+a.dataset.at).length;a.textContent=o?(k===o?'✓✓ ':'✓ ')+k+'/'+o:'✓';a.classList.toggle('blue',o>0&&k===o)});
- const markRead=force=>{if(!G||document.hidden||!document.hasFocus())return;const t=Date.now();clearTimeout(mt);if(!force&&t-lastMark<4000){mt=setTimeout(()=>markRead(true),4000-(t-lastMark));return}lastMark=t;gRead[gid]=t;recountG(gid);setDoc(doc(db,'groups',gid,'reads',uid),{at:t}).catch(()=>{})};
+ const nm=id=>`<div class=who><span class=av>${esc((mem[id]?.name||'?')[0].toUpperCase())}</span><span><b>${esc(mem[id]?.name)}</b> <span class=m>@${esc(mem[id]?.username)}</span></span></div>`;
+ const fillInfo=()=>{if(!cur)return;if(!document.body.contains(cur.pp)){cur=null;return}const sn=seenBy(cur.at),ns=others().filter(id=>!sn.includes(id));$('#mi').innerHTML=`<div class=m style="margin-bottom:8px">${esc(cur.t)}</div><h3>Seen by (${sn.length})</h3>${sn.map(nm).join('')||'<p class=m>Nobody yet</p>'}<h3>Not seen yet (${ns.length})</h3>${ns.map(nm).join('')||'<p class=m>Everyone has seen it</p>'}`};
+ const openInfo=id=>{const x=msgs.find(d=>d.id===id);if(!x||!G)return;const m=x.data(),pp=popup('<h3>Message info</h3><div id=mi></div><button class=ghost id=pc>Close</button>');cur={at:m.at,t:snip(m),pp};$('#pc').onclick=()=>pp.remove();fillInfo()};
+ const paintTicks=()=>{document.querySelectorAll('#log .tk').forEach(a=>{const o=others().length,k=seenBy(+a.dataset.at).length;a.textContent=k?'✓✓':'✓';a.classList.toggle('blue',o>0&&k===o)});fillInfo()};
+ const markRead=force=>{if(!G||document.hidden||!document.hasFocus()||!msgs.length)return;const t=Date.now();clearTimeout(mt);if(!force&&t-lastMark<3000){mt=setTimeout(()=>markRead(true),3000-(t-lastMark));return}lastMark=t;const last=Math.max(...msgs.map(x=>x.data().at||0));gRead[gid]=Math.max(gRead[gid]||0,last);recountG(gid);setDoc(doc(db,'groups',gid,'reads',uid),{at:last,t}).catch(warn)};
  const fo=()=>markRead(true);addEventListener('focus',fo);document.addEventListener('visibilitychange',fo);view.push(()=>{removeEventListener('focus',fo);document.removeEventListener('visibilitychange',fo);clearTimeout(mt)});
- view.push(onSnapshot(collection(gref,'reads'),s=>{rd={};s.forEach(d=>rd[d.id]=d.data().at||0);paintTicks()},()=>{}));
- $('#log').onclick=e=>{const a=e.target.closest('.tk');if(!a)return;e.preventDefault();const sn=seenBy(+a.dataset.at),ns=others().filter(id=>!sn.includes(id)),nm=id=>`<p>${esc(mem[id]?.name)} <span class=m>@${esc(mem[id]?.username)}</span></p>`;const pp=popup(`<h3>Seen by</h3>${sn.map(nm).join('')||'<p class=m>Nobody yet</p>'}<h3>Not seen yet</h3>${ns.map(nm).join('')||'<p class=m>Everyone has seen it</p>'}<button class=ghost id=pc>Close</button>`);$('#pc').onclick=()=>pp.remove()};
- const renderLog=()=>{if(!$('#log'))return;const H=hid();$('#log').innerHTML=msgs.filter(x=>!H.has(x.id)).map(x=>{const m=x.data(),mine=m.from===uid;return msgHTML(x.id,m,mine,{name:mine?'':m.n,fmt,tick:mine?`<a href=# class=tk data-at="${m.at}"></a>`:''})}).join('');wire(col,reply);paintTicks();markRead()};
+ view.push(onSnapshot(collection(gref,'reads'),s=>{rd={};s.forEach(d=>rd[d.id]=d.data().at||0);paintTicks()},warn));
+ const lg=$('#log');let lp;
+ lg.onclick=e=>{const a=e.target.closest('.tk,[data-info]');if(!a)return;e.preventDefault();openInfo(a.dataset.info||a.closest('.msg').dataset.id)};
+ lg.oncontextmenu=e=>{const m=e.target.closest('.msg.me');if(!m)return;e.preventDefault();openInfo(m.dataset.id)};
+ lg.onpointerdown=e=>{const m=e.target.closest('.msg.me');if(!m||e.target.closest('a'))return;clearTimeout(lp);lp=setTimeout(()=>openInfo(m.dataset.id),550)};
+ ['pointerup','pointerleave','pointercancel'].forEach(ev=>lg.addEventListener(ev,()=>clearTimeout(lp)));
+ lg.onscroll=()=>clearTimeout(lp);
+ const renderLog=()=>{if(!$('#log'))return;const H=hid();$('#log').innerHTML=msgs.filter(x=>!H.has(x.id)).map(x=>{const m=x.data(),mine=m.from===uid;return msgHTML(x.id,m,mine,{name:mine?'':m.n,fmt,info:1,tick:mine?`<a href=# class=tk data-at="${m.at}"></a>`:''})}).join('');wire(col,reply);paintTicks();markRead()};
  const info=()=>{
   const own=G.owner===uid,ip=$('#ip');ipSig=JSON.stringify([G.name,G.code,G.members]);ip.hidden=false;
   ip.innerHTML=`<div class=iph><b>Group info</b><button class=ghost id=ix>✕</button></div>${own?`<label>Group name<input id=rn maxlength=40 value="${esc(G.name)}"></label><button id=rs>Rename</button>`:''}<h3>Invite link</h3><input id=lk readonly value="${esc(link())}"><button id=cp2>Copy</button> ${navigator.share?'<button id=sh class=ghost>Share</button>':''} ${own?'<button id=rl class=ghost>Reset link</button><div class=m>Resetting makes the old link stop working.</div>':'<div class=m>Only the creator can reset the link.</div>'}<h3>Members (${G.members.length})</h3>${G.members.map(id=>`<p>${esc(mem[id]?.name)} <span class=m>@${esc(mem[id]?.username)}${id===G.owner?' · creator':''}</span></p>`).join('')}${own?'<button id=dg class=ghost>Delete group</button>':'<button id=lg class=ghost>Leave group</button>'}`;
